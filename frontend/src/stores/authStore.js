@@ -61,9 +61,13 @@ const useAuthStore = create((set, get) => ({
       localStorage.setItem('access_token', access_token);
       localStorage.setItem('refresh_token', refresh_token);
 
+      const roles = (user?.roles || []).map((r) => (typeof r === 'string' ? r : r?.name || r));
+      const permissions = (user?.permissions || []).map((p) => (typeof p === 'string' ? p : p?.name || p));
+
       set({
         user,
-        roles: user.roles || [],
+        roles,
+        permissions,
         accessToken: access_token,
         refreshToken: refresh_token,
         isAuthenticated: true,
@@ -169,12 +173,15 @@ const useAuthStore = create((set, get) => ({
   fetchUser: async () => {
     try {
       const { data } = await api.get('/users/me');
-      const user = data.data.user;
+      const user = data.data.user || data.data;
+
+      const roles = (user?.roles || []).map((r) => (typeof r === 'string' ? r : r?.name || r));
+      const permissions = (user?.permissions || []).map((p) => (typeof p === 'string' ? p : p?.name || p));
 
       set({
         user,
-        roles: user.roles?.map((r) => r.name) || [],
-        permissions: user.permissions?.map((p) => p.name) || [],
+        roles,
+        permissions,
         isAuthenticated: true,
       });
     } catch {

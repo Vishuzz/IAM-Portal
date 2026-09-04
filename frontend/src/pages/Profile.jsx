@@ -57,7 +57,7 @@ const Profile = () => {
     queryKey: ['me'],
     queryFn: async () => {
       const { data } = await api.get('/users/me');
-      return data.data.user;
+      return data.data.user || data.data;
     },
   });
 

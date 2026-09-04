@@ -385,22 +385,42 @@ func (s *Service) generateTokenPair(ctx context.Context, userID uuid.UUID, email
 		IsEmailVerified bool      `json:"is_email_verified"`
 		MFAEnabled      bool      `json:"mfa_enabled"`
 		Roles           []string  `json:"roles"`
+		Permissions     []string  `json:"permissions"`
 	}
 
 	user.ID = userID
 	user.Email = email
 
 	rows, _ := s.pool.Query(ctx, `
-		SELECT r.name FROM user_roles ur JOIN roles r ON ur.role_id = r.id WHERE ur.user_id = $1
+		SELECT r.name, COALESCE(p.name, '')
+		FROM user_roles ur
+		JOIN roles r ON ur.role_id = r.id
+		LEFT JOIN role_permissions rp ON r.id = rp.role_id
+		LEFT JOIN permissions p ON rp.permission_id = p.id
+		WHERE ur.user_id = $1
 	`, userID)
 	if rows != nil {
 		defer rows.Close()
-		user.Roles = make([]string, 0)
+		roleMap := make(map[string]bool)
+		permMap := make(map[string]bool)
 		for rows.Next() {
-			var rName string
-			if err := rows.Scan(&rName); err == nil {
-				user.Roles = append(user.Roles, rName)
+			var rName, pName string
+			if err := rows.Scan(&rName, &pName); err == nil {
+				if rName != "" {
+					roleMap[rName] = true
+				}
+				if pName != "" {
+					permMap[pName] = true
+				}
 			}
+		}
+		user.Roles = make([]string, 0, len(roleMap))
+		for r := range roleMap {
+			user.Roles = append(user.Roles, r)
+		}
+		user.Permissions = make([]string, 0, len(permMap))
+		for p := range permMap {
+			user.Permissions = append(user.Permissions, p)
 		}
 	}
 

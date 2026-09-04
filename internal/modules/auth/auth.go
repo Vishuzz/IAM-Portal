@@ -376,7 +376,41 @@ func (s *Service) generateTokenPair(ctx context.Context, userID uuid.UUID, email
 		return nil, err
 	}
 
+	var user struct {
+		ID              uuid.UUID `json:"id"`
+		Email           string    `json:"email"`
+		FirstName       *string   `json:"first_name"`
+		LastName        *string   `json:"last_name"`
+		IsActive        bool      `json:"is_active"`
+		IsEmailVerified bool      `json:"is_email_verified"`
+		MFAEnabled      bool      `json:"mfa_enabled"`
+		Roles           []string  `json:"roles"`
+	}
+
+	user.ID = userID
+	user.Email = email
+
+	rows, _ := s.pool.Query(ctx, `
+		SELECT r.name FROM user_roles ur JOIN roles r ON ur.role_id = r.id WHERE ur.user_id = $1
+	`, userID)
+	if rows != nil {
+		defer rows.Close()
+		user.Roles = make([]string, 0)
+		for rows.Next() {
+			var rName string
+			if err := rows.Scan(&rName); err == nil {
+				user.Roles = append(user.Roles, rName)
+			}
+		}
+	}
+
+	_ = s.pool.QueryRow(ctx, `
+		SELECT first_name, last_name, is_active, is_email_verified, mfa_enabled
+		FROM users WHERE id = $1
+	`, userID).Scan(&user.FirstName, &user.LastName, &user.IsActive, &user.IsEmailVerified, &user.MFAEnabled)
+
 	return map[string]interface{}{
+		"user":          user,
 		"access_token":  accessToken,
 		"refresh_token": rawRefreshToken,
 		"token_type":    "Bearer",

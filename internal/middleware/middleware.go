@@ -94,8 +94,8 @@ func Authorize(permission string) func(http.Handler) http.Handler {
 				return
 			}
 
-			for _, r := range claims.Roles {
-				if r == "super_admin" {
+			for _, roleName := range claims.Roles {
+				if roleName == "super_admin" {
 					next.ServeHTTP(w, r)
 					return
 				}

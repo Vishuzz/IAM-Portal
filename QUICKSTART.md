@@ -1,96 +1,71 @@
 # Aegis IAM — Quick Start Guide
 
-Welcome to the **Aegis IAM** Quick Start Guide! This document walks you through spinning up the complete Aegis ecosystem (PostgreSQL, Redis, Express Backend, and React Frontend) in under **3 minutes**.
+Welcome to the **Aegis IAM** Quick Start Guide! This document walks you through spinning up the complete Aegis ecosystem (PostgreSQL, Redis, Go Backend, and React Frontend) in under **3 minutes**.
 
 ---
 
 ## Prerequisites
 
 Ensure you have the following installed on your machine:
+- **Golang**: `v1.26.0` or higher (`go version`)
 - **Node.js**: `v18.0.0` or higher (`node -v`)
-- **npm**: `v9.0.0` or higher (`npm -v`)
 - **Docker & Docker Compose**: For instant database & Redis services (`docker compose version`)
-  - *(Alternatively, a local PostgreSQL 14+ and Redis 6+ instance)*
+  - *(Alternatively, local PostgreSQL 14+ and Redis 6+ instances)*
 - **Git**
 
 ---
 
 ## 3-Minute Fast Track
 
-### 1. Clone & Install Dependencies
+### 1. Clone Repository & Setup Environment
 
 ```bash
 # Clone the repository
 git clone https://github.com/Swatantra-66/aegis.git
 cd aegis
 
-# Install backend dependencies
-npm install
-
-# Install frontend dependencies
-cd frontend && npm install && cd ..
-```
-
----
-
-### 2. Configure Environment Variables
-
-Copy the example environment template to `.env`:
-
-```bash
-# Windows (PowerShell / CMD)
-copy .env.example .env
-
-# macOS / Linux
+# Copy environment template
 cp .env.example .env
 ```
 
-> [!IMPORTANT]
-> The default `.env.example` is pre-configured to work out-of-the-box with the local Docker Compose setup. For production, ensure you generate strong cryptographically secure secrets (min 32 characters) for `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `MFA_ENCRYPTION_KEY`.
-
 ---
 
-### 3. Start Infrastructure (PostgreSQL & Redis)
+### 2. Start Infrastructure (PostgreSQL & Redis)
 
-Start PostgreSQL (`:5432`) and Redis (`:6379`) with Docker:
+Start PostgreSQL (`:5432`) and Redis (`:6379`) via Docker Compose:
 
 ```bash
 docker compose up -d
 ```
 
-Check that both containers are healthy:
+Check container health:
 ```bash
 docker compose ps
 ```
 
 ---
 
-### 4. Run Migrations & Seed Default Roles
+### 3. Build & Launch Go Backend API (`http://localhost:3000`)
 
-Initialize the database schema, RBAC tables, permissions, and default roles:
+The Go backend server automatically executes database migrations and seeds default RBAC roles on startup:
 
 ```bash
-# 1. Run migrations
-npm run migrate
+# Build the Go server binary
+go build -o aegis-server ./cmd/server
 
-# 2. Seed default roles (super_admin, admin, user) & permission matrix
-npm run seed
+# Run the backend server
+./aegis-server
 ```
 
 ---
 
-### 5. Launch Backend & Frontend
+### 4. Launch React Frontend (`http://localhost:5173`)
 
-Open two terminal windows:
+In a new terminal window:
 
-#### Terminal 1 — Backend API (`http://localhost:3000`)
-```bash
-npm run dev
-```
-
-#### Terminal 2 — React Frontend (`http://localhost:5173`)
 ```bash
 cd frontend
+npm install
 npm run dev
 ```
 
@@ -101,8 +76,7 @@ npm run dev
 | Service | URL | Description |
 | :--- | :--- | :--- |
 | **Frontend Portal** | [http://localhost:5173](http://localhost:5173) | Interactive React UI with Login, Register, MFA Setup, and Admin Dashboard |
-| **Backend API** | [http://localhost:3000](http://localhost:3000) | Express REST API server |
-| **API Documentation** | [http://localhost:3000/api-docs](http://localhost:3000/api-docs) | Interactive Swagger / OpenAPI 3.0 Explorer |
+| **Backend API** | [http://localhost:3000](http://localhost:3000) | Go REST API server |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | Live DB & Redis connectivity status |
 
 ---
@@ -123,72 +97,19 @@ npm run dev
    ```
 
 2. **Promote to Super Admin:**
-   Run the promotion script to grant full administrative privileges to your user:
+   Run a SQL query in PostgreSQL to assign the `super_admin` role:
    ```bash
-   # Run the interactive/configurable promotion script:
-   node -e "require('./src/db/seeds/promote_super_admin').promoteUser('admin@example.com')"
+   psql -U postgres -d iam_portal -c "INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u, roles r WHERE u.email = 'admin@example.com' AND r.name = 'super_admin' ON CONFLICT DO NOTHING;"
    ```
 
-3. **Log in** at `http://localhost:5173/login` with your new credentials to access the full Administrative Console.
+3. **Log in** at `http://localhost:5173/login` with your credentials to access the full Administrative Console.
 
 ---
 
-## Testing the API
+## Testing
 
-### 1. Interactive Swagger UI
-Open [http://localhost:3000/api-docs](http://localhost:3000/api-docs) to test all authentication, user management, RBAC, MFA, and audit log endpoints directly from your browser.
-
-### 2. Run Automated Test Suite
-Aegis comes with comprehensive integration and unit tests:
+Run the full Go automated test suite across all packages:
 
 ```bash
-# Run Jest test suite
-npm test
-
-# Run tests with code coverage report
-npm run test:coverage
+go test -v ./...
 ```
-
----
-
-## Common Makefile Shortcuts (Optional)
-
-If you have `make` installed:
-
-| Command | Action |
-| :--- | :--- |
-| `make docker-up` | Start Postgres & Redis containers in background |
-| `make docker-down` | Stop and remove running containers |
-| `make migrate` | Execute all pending PostgreSQL migrations |
-| `make seed` | Seed default roles and permissions |
-| `make test` | Run test suite |
-| `make lint` | Run ESLint check |
-| `make format` | Format codebase with Prettier |
-
----
-
-## Troubleshooting
-
-### 1. Port 5432 or 6379 Already in Use
-- If you have a local PostgreSQL or Redis service running, stop it or update the ports in `.env` and `docker-compose.yml`:
-  ```bash
-  # Check ports in use on Windows
-  netstat -ano | findstr :5432
-  ```
-
-### 2. Missing Environment Variables Error
-- Aegis performs strict schema validation on startup. If any key is missing or shorter than 32 characters, the process exits with a clear validation error. Ensure `.env` is copied correctly.
-
-### 3. Database Connection Refused
-- Ensure the Docker container is up: `docker compose ps`
-- Verify container logs: `docker compose logs postgres`
-
----
-
-## Related Documentation
-
-- **[ARCHITECTURE.md](./ARCHITECTURE.md)** — Architectural diagrams, data flow, and threat model
-- **[SRS.md](./SRS.md)** — Software Requirements Specification
-- **[SECURITY.md](./SECURITY.md)** — Security policies, hashing benchmarks, and disclosure guide
-- **[ROADMAP.md](./ROADMAP.md)** — Upcoming features and milestones
-- **[CONTRIBUTING.md](./CONTRIBUTING.md)** — Contribution guidelines and code standards
